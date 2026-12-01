@@ -674,6 +674,12 @@ const HAKON_ROLL_SOUND_CANDIDATES: Array[String] = [
 const TOUHOU_ROLL_SOUND_CANDIDATES: Array[String] = [
     "res://audio/touhou_roll.mp3",
 ]
+const RUBEN_ROLL_SOUND_CANDIDATES: Array[String] = [
+    "res://audio/ruben_roll.mp3",
+]
+const RUSTY_ROLL_SOUND_CANDIDATES: Array[String] = [
+    "res://audio/rusty_roll.mp3",
+]
 const HIGAN_ROLL_SOUND_CANDIDATES: Array[String] = [
     "res://audio/higan_roll.mp3",
 ]
@@ -1096,6 +1102,7 @@ var wheel_description_delete_entry: = ""
 var wheel_description_delete_slot_index: = -1
 var wheel_description_delete_source: = ""
 var wheel_spark_rolls: = 0
+var moscow_clock_label: Label
 var wheel_spark_claims: = 0
 var wheel_spark_overlay: Control
 var wheel_spark_list: ItemList
@@ -1203,6 +1210,7 @@ func _ready() -> void :
         bottom_placeholder_2, 
     ]
     _create_runtime_nodes()
+    _create_moscow_clock()
     _migrate_legacy_global_event_removals()
     _configure_roll_display()
     _create_slot_click_buttons()
@@ -1950,8 +1958,22 @@ func _wheel_legendary_chance_percent(config: Dictionary, pity_count: int) -> flo
 
 func _load_wheel_mode_entries(config: Dictionary, legendary: bool) -> PackedStringArray:
     var path: = str(config.get("legendary_path", WHEEL_LEGENDARY_LIST_PATH)) if legendary else str(config.get("normal_path", WHEEL_LIST_PATH))
-    var entries: = _load_original_list_entries(path)
-    return _apply_wheel_user_removals(entries, str(config.get("id", WHEEL_MODE_STANDARD_ID)))
+    var mode_id: = str(config.get("id", WHEEL_MODE_STANDARD_ID))
+    var entries: = _apply_wheel_user_removals(_load_original_list_entries(path), mode_id)
+    if not legendary or mode_id != WHEEL_MODE_STANDARD_ID:
+        return entries
+
+    var start_removed_titles: Dictionary = {}
+    for entry in _load_wheel_removed_entries(WHEEL_MODE_START_ID):
+        start_removed_titles[_canonicalize_lila_chrysalid_title(_entry_to_display_text(entry))] = true
+    if start_removed_titles.is_empty():
+        return entries
+
+    var available: = PackedStringArray()
+    for entry in entries:
+        if not start_removed_titles.has(_canonicalize_lila_chrysalid_title(_entry_to_display_text(entry))):
+            available.append(entry)
+    return available
 
 
 
@@ -1997,15 +2019,16 @@ func _get_wheel_spark_candidates() -> Array[Dictionary]:
     var acquired: Dictionary = {}
     for config in WHEEL_MODE_CONFIGS:
         for removed_entry in _load_wheel_removed_entries(str(config.get("id", ""))):
-            acquired[_entry_to_display_text(removed_entry)] = true
+            acquired[_canonicalize_lila_chrysalid_title(_entry_to_display_text(removed_entry))] = true
     var candidates: Array[Dictionary] = []
     var seen: Dictionary = {}
     for legendary_path in [BASIC_WHEEL_LEGENDARY_LIST_PATH, WEAPON_WHEEL_LEGENDARY_LIST_PATH]:
         for entry in _load_original_list_entries(legendary_path):
             var title: = _entry_to_display_text(entry)
-            if title.is_empty() or acquired.has(title) or seen.has(title):
+            var title_key: = _canonicalize_lila_chrysalid_title(title)
+            if title.is_empty() or acquired.has(title_key) or seen.has(title_key):
                 continue
-            seen[title] = true
+            seen[title_key] = true
             var modes: Array[String] = []
             for config in WHEEL_MODE_CONFIGS:
                 if str(config.get("legendary_path", "")) == legendary_path:
@@ -2543,6 +2566,10 @@ func _start_roll() -> void :
         roll_sound_candidates = HAKON_ROLL_SOUND_CANDIDATES
     elif selected_list_path == "res://lists/touhou.dat":
         roll_sound_candidates = TOUHOU_ROLL_SOUND_CANDIDATES
+    elif selected_list_path == "res://lists/ruben.dat":
+        roll_sound_candidates = RUBEN_ROLL_SOUND_CANDIDATES
+    elif selected_list_path == "res://lists/rusty.dat":
+        roll_sound_candidates = RUSTY_ROLL_SOUND_CANDIDATES
     elif selected_list_path == "res://lists/higan.dat":
         roll_sound_candidates = HIGAN_ROLL_SOUND_CANDIDATES
         roll_sound_volume_db = HIGAN_ROLL_VOLUME_DB
@@ -5373,6 +5400,35 @@ func _on_audio_player_finished() -> void :
 
 
 
+func _create_moscow_clock() -> void:
+    moscow_clock_label = Label.new()
+    moscow_clock_label.name = "MoscowClock"
+    moscow_clock_label.anchor_left = 1.0
+    moscow_clock_label.anchor_right = 1.0
+    moscow_clock_label.offset_left = -150.0
+    moscow_clock_label.offset_right = -12.0
+    moscow_clock_label.offset_top = 8.0
+    moscow_clock_label.offset_bottom = 36.0
+    moscow_clock_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    moscow_clock_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    moscow_clock_label.add_theme_font_size_override("font_size", 18)
+    moscow_clock_label.add_theme_color_override("font_color", Color(0.96, 0.96, 0.98, 1.0))
+    moscow_clock_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+    moscow_clock_label.add_theme_constant_override("outline_size", 3)
+    add_child(moscow_clock_label)
+    var clock_timer: = Timer.new()
+    clock_timer.wait_time = 1.0
+    clock_timer.timeout.connect(_update_moscow_clock)
+    add_child(clock_timer)
+    _update_moscow_clock()
+    clock_timer.start()
+
+
+func _update_moscow_clock() -> void:
+    var moscow_time: = Time.get_time_dict_from_unix_time(int(Time.get_unix_time_from_system()) + 3 * 3600)
+    moscow_clock_label.text = "МСК %02d:%02d:%02d" % [moscow_time.hour, moscow_time.minute, moscow_time.second]
+
+
 func _create_wheel_description_popup() -> void :
     wheel_description_overlay = Control.new()
     wheel_description_overlay.name = "WheelDescriptionOverlay"
@@ -5578,16 +5634,21 @@ func _create_garant_card_popup() -> void :
     garant_card_description_panel.add_theme_stylebox_override("panel", description_style)
     garant_card_overlay.add_child(garant_card_description_panel)
 
+    var description_content: = VBoxContainer.new()
+    description_content.position = Vector2(16, 14)
+    description_content.size = Vector2(238, 546)
+    description_content.add_theme_constant_override("separation", 10)
+    garant_card_description_panel.add_child(description_content)
+
     garant_card_description_title_label = Label.new()
-    garant_card_description_title_label.position = Vector2(16, 14)
-    garant_card_description_title_label.size = Vector2(238, 36)
+    garant_card_description_title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    garant_card_description_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
     garant_card_description_title_label.add_theme_color_override("font_color", Color(0.96, 0.96, 0.98, 1.0))
     garant_card_description_title_label.add_theme_font_size_override("font_size", 18)
-    garant_card_description_panel.add_child(garant_card_description_title_label)
+    description_content.add_child(garant_card_description_title_label)
 
     garant_card_description_body_label = RichTextLabel.new()
-    garant_card_description_body_label.position = Vector2(16, 60)
-    garant_card_description_body_label.size = Vector2(238, 500)
+    garant_card_description_body_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
     garant_card_description_body_label.bbcode_enabled = false
     garant_card_description_body_label.fit_content = false
     garant_card_description_body_label.scroll_active = true
@@ -5597,7 +5658,7 @@ func _create_garant_card_popup() -> void :
     garant_card_description_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
     garant_card_description_body_label.add_theme_color_override("default_color", Color(0.96, 0.96, 0.98, 1.0))
     garant_card_description_body_label.add_theme_font_size_override("normal_font_size", 18)
-    garant_card_description_panel.add_child(garant_card_description_body_label)
+    description_content.add_child(garant_card_description_body_label)
 
 
 
@@ -5630,7 +5691,7 @@ func _create_wheel_spark_popup() -> void:
 
     wheel_spark_card = TextureRect.new()
     wheel_spark_card.position = Vector2(20, 70)
-    wheel_spark_card.size = Vector2(230, 452)
+    wheel_spark_card.size = Vector2(200, 452)
     wheel_spark_card.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
     wheel_spark_card.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     panel.add_child(wheel_spark_card)
@@ -5645,15 +5706,19 @@ func _create_wheel_spark_popup() -> void:
     panel.add_child(wheel_spark_card_placeholder)
 
     wheel_spark_list = ItemList.new()
-    wheel_spark_list.position = Vector2(268, 70)
-    wheel_spark_list.size = Vector2(322, 452)
+    wheel_spark_list.position = Vector2(238, 70)
+    wheel_spark_list.size = Vector2(370, 452)
     wheel_spark_list.select_mode = ItemList.SELECT_SINGLE
+    wheel_spark_list.icon_mode = ItemList.ICON_MODE_TOP
+    wheel_spark_list.max_columns = 1
+    wheel_spark_list.fixed_column_width = 340
+    wheel_spark_list.max_text_lines = 3
     wheel_spark_list.item_selected.connect(_on_wheel_spark_item_selected)
     panel.add_child(wheel_spark_list)
 
     wheel_spark_description = RichTextLabel.new()
-    wheel_spark_description.position = Vector2(608, 70)
-    wheel_spark_description.size = Vector2(322, 452)
+    wheel_spark_description.position = Vector2(626, 70)
+    wheel_spark_description.size = Vector2(304, 452)
     wheel_spark_description.bbcode_enabled = false
     wheel_spark_description.selection_enabled = true
     wheel_spark_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -5661,8 +5726,8 @@ func _create_wheel_spark_popup() -> void:
     panel.add_child(wheel_spark_description)
 
     wheel_spark_claim_button = Button.new()
-    wheel_spark_claim_button.position = Vector2(268, 540)
-    wheel_spark_claim_button.size = Vector2(322, 48)
+    wheel_spark_claim_button.position = Vector2(238, 540)
+    wheel_spark_claim_button.size = Vector2(370, 48)
     wheel_spark_claim_button.text = "ЗАБРАТЬ"
     wheel_spark_claim_button.disabled = true
     wheel_spark_claim_button.pressed.connect(_on_wheel_spark_claim_pressed)
