@@ -853,6 +853,7 @@ var wheel_roll_source_path: = ""
 var wheel_result_mode_id: = ""
 var wheel_result_source_path: = ""
 var wheel_result_pity_before: = -1
+var start_wheel_carp_guarantee_result: = false
 var rolling: = false
 var stop_requested: = false
 var ultra_stop_pending: = false
@@ -2083,7 +2084,7 @@ func _complete_wheel_roll_pity() -> void:
     var mode_id: = wheel_roll_mode_id
     wheel_result_pity_before = -1
     if mode_id == WHEEL_MODE_START_ID:
-        if wheel_roll_forced_title == LEGENDARY_CARP_TITLE and _entry_to_display_text(selected_result_entry) == LEGENDARY_CARP_TITLE:
+        if start_wheel_carp_guarantee_result:
             _invalidate_wheel_pity_undo_resets(mode_id)
             _complete_start_wheel()
     elif wheel_roll_legendary_active:
@@ -2824,11 +2825,9 @@ func _rotate_visible_entries_back() -> void :
 
 
 func _roll_stopped() -> void :
-    rolling = false
     batman_roll_active = false
     batman_roll_end_timer.stop()
     batman_roll_stream = null
-    _sync_web_background_playback()
     stop_requested = false
     ultra_stop_pending = false
     final_settle_pending = false
@@ -2845,10 +2844,30 @@ func _roll_stopped() -> void :
     var completed_garant_roll: = garant_roll_active
     wheel_result_mode_id = wheel_roll_mode_id
     wheel_result_source_path = wheel_roll_source_path
+    start_wheel_carp_guarantee_result = (
+        wheel_roll_mode_id == WHEEL_MODE_START_ID
+        and wheel_roll_forced_title == LEGENDARY_CARP_TITLE
+        and result_text == LEGENDARY_CARP_TITLE
+    )
     _complete_wheel_roll_pity()
     garant_result_active = completed_garant_roll
     garant_roll_active = false
 
+    var stop_sound_candidates: Array[String] = STOP_SOUND_CANDIDATES
+    if _is_wheel_list_selected() and wheel_roll_legendary_active:
+        stop_sound_candidates = WHEEL_LEGENDARY_STOP_SOUND_CANDIDATES
+    elif _is_wheel_list_selected():
+        stop_sound_candidates = WHEEL_STOP_SOUND_CANDIDATES
+    elif stop_via_ultra:
+        stop_sound_candidates = ULTRA_STOP_SOUND_CANDIDATES
+    _play_sound(stop_sound_candidates)
+    if start_wheel_carp_guarantee_result:
+        roll_button.disabled = true
+        ultra_button.disabled = true
+        await _reveal_start_wheel_carp(selected_result_entry)
+
+    rolling = false
+    _sync_web_background_playback()
     roll_button.text = "Roll"
     ultra_button.disabled = true
     if GARANT_FEATURE_ENABLED and completed_garant_roll and selected_list_path == WHEEL_LIST_PATH:
@@ -2862,14 +2881,6 @@ func _roll_stopped() -> void :
     _build_search_urls(result_text)
     _set_result_links_active(_result_links_enabled_for_selected_list() and not result_text.is_empty())
     _append_log(result_text)
-    var stop_sound_candidates: Array[String] = STOP_SOUND_CANDIDATES
-    if _is_wheel_list_selected() and wheel_roll_legendary_active:
-        stop_sound_candidates = WHEEL_LEGENDARY_STOP_SOUND_CANDIDATES
-    elif _is_wheel_list_selected():
-        stop_sound_candidates = WHEEL_STOP_SOUND_CANDIDATES
-    elif stop_via_ultra:
-        stop_sound_candidates = ULTRA_STOP_SOUND_CANDIDATES
-    _play_sound(stop_sound_candidates)
     stop_via_ultra = false
     if not _is_wheel_list_selected() and not _is_hardcore_list_selected() and not _is_global_events_list_selected():
         _queue_center_label_tts_after_stop_sound()
@@ -2877,6 +2888,26 @@ func _roll_stopped() -> void :
     wheel_roll_legendary_active = false
     wheel_roll_forced_title = ""
     wheel_roll_source_path = ""
+
+
+
+func _reveal_start_wheel_carp(entry: String) -> void:
+    _stop_slot_scroll_animation()
+    _reset_slot_visual_positions()
+    var fade_out: = create_tween().set_parallel(true)
+    for i in [0, 1, 3, 4]:
+        fade_out.tween_property(slot_labels[i], "modulate:a", 0.0, 0.18)
+        fade_out.tween_property(slot_image_nodes[i], "modulate:a", 0.0, 0.18)
+    await fade_out.finished
+
+    slot_entries.fill(entry)
+    _render_slots()
+    var fade_in: = create_tween().set_parallel(true).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+    for i in [0, 1, 3, 4]:
+        var label: = slot_labels[i]
+        label.modulate.a = 0.0
+        fade_in.tween_property(label, "modulate:a", 1.0, 0.25).set_delay(0.09 * float(absi(i - 2) - 1))
+    await fade_in.finished
 
 
 
@@ -3340,6 +3371,7 @@ func _reset_roll_slots() -> void :
     wheel_result_mode_id = ""
     wheel_result_source_path = ""
     wheel_result_pity_before = -1
+    start_wheel_carp_guarantee_result = false
     wheel_deleted_visible_slots.clear()
     garant_deleted_visible_slots.clear()
     global_event_deleted_visible_slots.clear()
@@ -7633,7 +7665,10 @@ func _on_wheel_description_delete_pressed() -> void :
     if GARANT_FEATURE_ENABLED:
         _add_matching_garant_removal(wheel_description_delete_entry)
         _increment_garant_delete_count()
-    if wheel_description_delete_slot_index >= 0:
+    if start_wheel_carp_guarantee_result and wheel_description_delete_entry == selected_result_entry:
+        for i in range(slot_entries.size()):
+            wheel_deleted_visible_slots[i] = true
+    elif wheel_description_delete_slot_index >= 0:
         wheel_deleted_visible_slots[wheel_description_delete_slot_index] = true
     if garant_card_overlay != null and garant_card_overlay.visible:
         _hide_garant_card_popup()
