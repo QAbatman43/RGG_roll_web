@@ -9,6 +9,8 @@ README_RECOVERY.md
 *.log
 *.tmp
 *.bak
+server/.dev.vars*
+server/.env*
 
 # Godot editor-local state. Keep recovered import/export caches.
 godot_source/.godot/editor/

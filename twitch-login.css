@@ -1,0 +1,44 @@
+#twitch-login-wrap {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 20;
+  font-family: Arial, sans-serif;
+  touch-action: manipulation;
+}
+
+#twitch-login {
+  display: grid;
+  grid-template-columns: 57px 1fr;
+  align-items: center;
+  width: 293px;
+  max-width: calc(100vw - 24px);
+  height: 38px;
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #730e9f;
+  color: #fff;
+  font: 16px "Times New Roman", Times, serif;
+  cursor: pointer;
+}
+
+#twitch-login:hover, #twitch-login:focus-visible { background: #9146ff; }
+#twitch-login:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#twitch-login:disabled { opacity: .7; cursor: wait; }
+#twitch-login img { display: block; width: 24px; height: 28px; margin-left: 9px; }
+#twitch-login-label { text-align: center; }
+
+#twitch-login-status {
+  display: none;
+  max-width: 260px;
+  margin: 0 0 6px;
+  padding: 6px 8px;
+  border-radius: 3px;
+  background: #242424;
+  color: #fff;
+  font: 13px/1.3 Arial, sans-serif;
+}
+
+#twitch-login-status:not(:empty) { display: block; }

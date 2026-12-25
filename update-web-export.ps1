@@ -8,6 +8,10 @@ $repoRoot = $PSScriptRoot
 $exportRoot = (Resolve-Path -LiteralPath $ExportDirectory).Path
 $indexPath = Join-Path $repoRoot "index.html"
 $bridgeSource = [System.IO.File]::ReadAllText($indexPath)
+$loginMatch = [regex]::Match($bridgeSource, '(?s)<!-- RGG Twitch login start -->.*?<!-- RGG Twitch login end -->')
+if (-not $loginMatch.Success) {
+    throw "RGG Twitch login markup was not found in index.html"
+}
 $bridgeMatch = [regex]::Match(
     $bridgeSource,
     '(?ms)^\t// RGG custom web bridge start.*?^\t// RGG custom web bridge end\r?$'
@@ -66,6 +70,11 @@ if (-not $sourceCompletion.Success -or -not $exportCompletion.Success) {
     throw "Godot startup completion block was not found"
 }
 $html = $html.Remove($exportCompletion.Index, $exportCompletion.Length).Insert($exportCompletion.Index, $sourceCompletion.Value)
+$bodyEnd = $html.LastIndexOf('</body>')
+if ($bodyEnd -lt 0) {
+    throw "Godot HTML body was not found"
+}
+$html = $html.Insert($bodyEnd, $loginMatch.Value + $lineEnding + "`t")
 
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 [System.IO.File]::WriteAllText((Join-Path $repoRoot "rggweb.html"), $html, $utf8NoBom)
