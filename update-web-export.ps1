@@ -54,6 +54,11 @@ $html = $html.Replace("Web.js", "rggweb.js")
 $html = $html.Replace("Web.pck", "rggweb.pck")
 $html = $html.Replace("Web.wasm", "rggweb.wasm")
 $html = $html.Replace('"executable":"Web"', '"executable":"rggweb"')
+$canvasPolicy = [regex]::Match($html, '"canvasResizePolicy":\d+')
+if (-not $canvasPolicy.Success) {
+    throw "Godot canvas resize policy was not found"
+}
+$html = $html.Remove($canvasPolicy.Index, $canvasPolicy.Length).Insert($canvasPolicy.Index, '"canvasResizePolicy":0')
 
 $iifeMarker = [regex]::Match($html, '\(function \(\) \{\r?\n')
 if (-not $iifeMarker.Success) {
@@ -70,11 +75,11 @@ if (-not $sourceCompletion.Success -or -not $exportCompletion.Success) {
     throw "Godot startup completion block was not found"
 }
 $html = $html.Remove($exportCompletion.Index, $exportCompletion.Length).Insert($exportCompletion.Index, $sourceCompletion.Value)
-$bodyEnd = $html.LastIndexOf('</body>')
-if ($bodyEnd -lt 0) {
-    throw "Godot HTML body was not found"
+$engineScript = $html.IndexOf('<script src="rggweb.js"></script>')
+if ($engineScript -lt 0) {
+    throw "Godot engine script was not found"
 }
-$html = $html.Insert($bodyEnd, $loginMatch.Value + $lineEnding + "`t")
+$html = $html.Insert($engineScript, $loginMatch.Value + $lineEnding + "`t`t")
 
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 [System.IO.File]::WriteAllText((Join-Path $repoRoot "rggweb.html"), $html, $utf8NoBom)
